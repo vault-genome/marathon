@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The robot's runs and alarms, on a GitHub of paper: each run starts the next
+one, and steps back beside one at work. One open issue while something is wrong,
+given to the owner; closed by the first whole run that finds it over; nobody
+else's issue is touched. And a record that somebody changed: the robot says so,
+asks nobody and switches nothing.
+
+  python3 tests/alarms.py
+"""
+import contextlib
+import datetime
+import io
+import json
+import os
+import pathlib
+import sys
+import tempfile
+
+from life import FLEET, life
+
+import fleet
+import github
+import journal
+import robot
+
+ROBOT = "github-actions[bot]"
+
+
+class Paper(github.Repository):
+    """GitHub's interface to issues and runs, as far as the robot uses it."""
+    issues, commits, started = [], [], []
+    runs = {100: ("in_progress", "2027-01-04T10:00:00Z")}       # each run's state, and when its job began
+    created = "2027-01-04T09:30:00Z"
+
+    def _api(self, path, body=None, method=None):
+        if path.startswith("/issues?state=open"):
+            return [dict(i) for i in self.issues if i["state"] == "open"]
+        if path == "/issues":
+            self.issues.append({"number": len(self.issues) + 1, "state": "open", "user": {"login": ROBOT}, **body})
+            return self.issues[-1]
+        if path.startswith("/issues/") and method == "PATCH":
+            self.issues[int(path.rsplit("/", 1)[1]) - 1].update(body)
+            return {}
+        if path == "/actions/workflows/7/dispatches":
+            self.started.append(body)
+            return None
+        if path.startswith("/actions/workflows/7/runs?status="):
+            return {"workflow_runs": [{"id": n} for n, (state, _) in self.runs.items() if f"status={state}&" in path]}
+        if path.startswith("/actions/runs/") and path.endswith("/jobs"):
+            state, began = self.runs[int(path.split("/")[3])]
+            return {"jobs": [{"name": "wait", "status": "completed", "started_at": "2027-01-04T09:00:00Z"}, *([{"name": "run", "status": state, "started_at": began}] if began else [])]}
+        if path == "/actions/runs/100":
+            return {"workflow_id": 7, "created_at": self.created}
+        raise AssertionError(f"the robot asked for {path}")
+
+    def publish(self, message, tries=4):
+        self.commits.append(message)
+
+
+def open_ones():
+    return [i["title"] for i in Paper.issues if i["state"] == "open"]
+
+
+def main():
+    os.environ.update(GITHUB_REPOSITORY="an/example", GITHUB_REF_NAME="main", GITHUB_RUN_ID="100", GITHUB_SERVER_URL="https://github.invalid", OWNER="the-owner")
+    gh = Paper(".")
+    gh.next_run()
+    assert Paper.started == [{"ref": "main", "inputs": {"wait": "true"}}] and not gh.another_run()
+    Paper.runs[101] = ("waiting", None)
+    gh.next_run()
+    assert len(Paper.started) == 1, "a second run waits beside the first"
+    Paper.runs[101] = ("in_progress", None)
+    assert not gh.another_run(), "a run steps back before one whose half-hour has just ended"
+    Paper.runs[101] = ("in_progress", "2027-01-04T10:00:01Z")
+    assert not gh.another_run(), "a run steps back before one that began after it"
+    Paper.runs[101] = ("in_progress", "2027-01-04T09:59:59Z")
+    assert gh.another_run(), "two runs are at work"
+    Paper.runs[101] = ("in_progress", "2027-01-04T10:00:00Z")
+    assert not gh.another_run()
+    Paper.runs[99] = ("in_progress", "2027-01-04T10:00:00Z")
+    assert gh.another_run(), "of two that began in one second the earlier one goes on"
+    del Paper.runs[99], Paper.runs[101]
+    os.environ["WAITED"], Paper.created = "true", datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    gh = Paper(".")
+    with contextlib.redirect_stdout(io.StringIO()) as said:
+        gh.next_run()
+    assert len(Paper.started) == 1 and "not kept" in said.getvalue(), "runs follow each other without a pause"
+    os.environ["WAITED"], Paper.created = "false", "2027-01-04T09:30:00Z"
+    print("each run starts the next one, one at a time, and steps back beside one that began before it")
+
+    Paper.issues.append({"number": 1, "state": "open", "title": "A machine needs its owner", "body": "a stranger's", "user": {"login": "a-stranger"}})
+    gh.alarm("A machine needs its owner", "")
+    assert not Paper.issues[1:] and open_ones() == ["A machine needs its owner"]
+    gh.alarm("A machine needs its owner", "Not ready: Azure Netherlands")
+    gh.alarm("A machine needs its owner", "Not ready: Azure Netherlands")
+    assert len(Paper.issues) == 2 and Paper.issues[1]["assignees"] == ["the-owner"] and "/actions/runs/100" in Paper.issues[1]["body"]
+    gh.alarm("A machine needs its owner", "Not ready: Azure Netherlands, Google Iowa")
+    assert len(Paper.issues) == 2 and Paper.issues[1]["body"].startswith("Not ready: Azure Netherlands, Google Iowa")
+    gh.alarm("A machine needs its owner", "", whole=False)
+    assert Paper.issues[1]["state"] == "open", "a run that broke off closed an issue"
+    gh.alarm("A machine needs its owner", "")
+    assert Paper.issues[1]["state"] == "closed" and Paper.issues[0]["state"] == "open" and Paper.issues[0]["body"] == "a stranger's"
+    gh.alarm("A machine needs its owner", "Not ready: Google Iowa")
+    assert len(Paper.issues) == 3 and Paper.issues[2]["state"] == "open"
+    print("an alarm is one issue, given to the owner, and closed when it is over")
+
+    Paper.issues.clear()
+    github.Repository = Paper
+    machines = {"server-1": {"cloud": "aws", "id": "a-machine"}}
+    os.environ["MARATHON"] = json.dumps({"consoles": {"custodian-1": "a-place:1"}, "machines": machines, "gcp": {}, "azure": {}, "aws": {}, "asker": {"key": "", "crt": ""}})
+    with tempfile.TemporaryDirectory() as d:
+        root = pathlib.Path(d)
+        os.environ["RUNNER_TEMP"] = d
+        (root / "fleet.json").write_text(json.dumps(FLEET))
+        book = journal.Journal(root / "record")
+        for n, line in enumerate(life(1).record):
+            book.put({**line, "name": "Another"} if line["kind"] == "cut" else line)
+        before = {p.name: p.read_bytes() for p in (root / "record").iterdir()}
+        robot.ROOT, robot.fleet.Asker, robot.clouds.of = root, lambda *a: None, lambda secret: {}
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            assert robot.main() == 0
+        assert open_ones() == ["The check refuses the record"] and not Paper.commits and "REFUSED" in said.getvalue(), said.getvalue()
+        assert before == {p.name: p.read_bytes() for p in (root / "record").iterdir()}
+        Paper.runs[99], Paper.started[:] = ("in_progress", "2027-01-04T09:59:00Z"), []
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            assert robot.main() == 0
+        assert "still at work" in said.getvalue() and len(Paper.issues) == 1 and len(Paper.started) == 1
+    print("over a record that somebody changed the robot writes nothing, and says so; beside another run it starts the next and ends")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

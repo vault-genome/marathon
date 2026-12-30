@@ -1,0 +1,44 @@
+# The check anybody can make, made here every night and after every change of
+# the programs, the keys or the rules.
+name: check
+
+on:
+  push:
+    branches: [main]
+    paths: ["tools/**", "tests/**", "fleet.json", "RULES.md", ".github/workflows/check.yml"]
+  schedule:
+    - cron: "22 0 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The record, the chips, the beacon and the time stamps
+        run: python3 tools/check.py --all
+
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Forgeries planted into a record
+        run: python3 tests/planted.py
+      - name: The robot's days on a small fleet
+        run: python3 tests/days.py
+      - name: The robot's alarms
+        run: python3 tests/alarms.py

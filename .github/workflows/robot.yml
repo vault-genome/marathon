@@ -1,0 +1,49 @@
+# The marathon's robot, every half-hour (RULES.md). A run first starts the next
+# one, which waits its half-hour without a runner; GitHub's schedule, late as it
+# comes, starts the chain anew where it broke. A run waits for the minute drawn
+# for the day's cut when it is near; one that finds another at work ends at once.
+name: robot
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+    inputs:
+      wait:
+        description: Wait for half an hour first
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  wait:
+    if: inputs.wait
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment:
+      name: half-an-hour      # its wait timer
+      deployment: false
+    steps:
+      - run: "true"
+
+  run:
+    needs: wait
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    continue-on-error: true   # what went wrong is told in an issue
+    permissions:
+      actions: write          # is another run at work, and the next one
+      contents: write         # the record
+      id-token: write         # who this runner is, for the three clouds
+      issues: write           # an issue while something is wrong
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: One run of the robot
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MARATHON: ${{ secrets.MARATHON }}   # where the custodians answer, how the clouds call the machines, the viewer's pass
+          OWNER: nikolaichuk7                 # whom an issue is given to
+          WAITED: ${{ inputs.wait }}
+        run: python3 tools/robot.py

@@ -1,0 +1,154 @@
+{
+ "schema": "vault-genome/marathon/fleet/v1",
+ "product": "Vault Genome v0.17.1",
+ "commit": "d975b670586d0b79772fa7739404612f14ffb0fa",
+ "start": "2027-01-01T00:00:00Z",
+ "first_stop_list": 1,
+ "owner_public_key": "8697b5522f51131ade970cc3adc33c9a4a6ec9911762da8a6e16d854942c3f78",
+ "policies": [
+  {
+   "serial": 1,
+   "sha256": "64d966b626e3399a72289d06e5a989f8c4b00cfa63257f51bcde7abd9ca5f43d",
+   "signed_at": "2026-12-30T20:06:52Z",
+   "ends_at": "2027-03-30T20:06:52Z",
+   "why": "The marathon: one model, five servers in three clouds. The custodians move it when its server is lost, until a person signs a stop."
+  }
+ ],
+ "servers": [
+  {
+   "server": 1,
+   "name": "Amazon Ohio",
+   "cloud": "Amazon Web Services",
+   "place": "Ohio, United States",
+   "machine": "m6a.xlarge",
+   "chip": "AMD EPYC Milan",
+   "protection": "aws-sev-snp",
+   "public_key": "d5178888636e8c8a90d2b160778fb779a1e8c42bede4ce7d4d9725d889aa35f7",
+   "measurements": [
+    "1d8ee9bae96e2b88e7dab179eca3229827f658cb04fbe814f59b5f4312edcb07a7e9d98141b152db1063379046c1bf5b"
+   ],
+   "policies": [
+    1
+   ]
+  },
+  {
+   "server": 2,
+   "name": "Azure Netherlands",
+   "cloud": "Microsoft Azure",
+   "place": "Netherlands",
+   "machine": "Standard_DC4as_v5",
+   "chip": "AMD EPYC Genoa",
+   "protection": "azure-sev-snp",
+   "public_key": "af599d2c437c1d916b0a8df7ce8adeadbb4dae95a73c9bc45dd57d282e21b8f1",
+   "measurements": [
+    "6587d41e46995d71808f7d92d859e0ed093bea3c55a342c866a20cd1a213ae4e20241bdbc44d5255222da65cce1c7f48"
+   ],
+   "policies": [
+    1
+   ]
+  },
+  {
+   "server": 3,
+   "name": "Amazon Ireland",
+   "cloud": "Amazon Web Services",
+   "place": "Ireland",
+   "machine": "m6a.xlarge",
+   "chip": "AMD EPYC Milan",
+   "protection": "aws-sev-snp",
+   "public_key": "c85c1d20cebbd59e8093168bc8b31c5c550508ff4ff212c26cb2b4478f4def18",
+   "measurements": [
+    "1d8ee9bae96e2b88e7dab179eca3229827f658cb04fbe814f59b5f4312edcb07a7e9d98141b152db1063379046c1bf5b"
+   ],
+   "policies": [
+    1
+   ]
+  },
+  {
+   "server": 4,
+   "name": "Google Iowa",
+   "cloud": "Google Cloud",
+   "place": "Iowa, United States",
+   "machine": "n2d-standard-4",
+   "chip": "AMD EPYC Milan",
+   "protection": "gcp-sev-snp",
+   "public_key": "64f0dfebd09ef34cdc32fcc3ea5a2d360ed12f4b5310f8e380fb74bd6fdb3913",
+   "measurements": [
+    "513edd0308ca03ebda65a3647a2e17443c80a1b9b63c21c0fca65b33eb1a0a59be715afba7f3320252ae5260d0a1fe23"
+   ],
+   "policies": [
+    1
+   ]
+  },
+  {
+   "server": 5,
+   "name": "Google Netherlands",
+   "cloud": "Google Cloud",
+   "place": "Eemshaven, Netherlands",
+   "machine": "n2d-standard-4",
+   "chip": "AMD EPYC Milan",
+   "protection": "gcp-sev-snp",
+   "public_key": "dd3122b3b2a64195e22ac5bdcac03050a970c60034216fdd22aca4159bd766b7",
+   "measurements": [
+    "513edd0308ca03ebda65a3647a2e17443c80a1b9b63c21c0fca65b33eb1a0a59be715afba7f3320252ae5260d0a1fe23"
+   ],
+   "policies": [
+    1
+   ]
+  }
+ ],
+ "custodians": [
+  {
+   "name": "custodian-1",
+   "label": "Google Frankfurt",
+   "cloud": "Google Cloud",
+   "place": "Frankfurt, Germany",
+   "machine": "n2d-standard-2",
+   "chip": "AMD EPYC Milan",
+   "protection": "gcp-sev-snp-vtpm",
+   "public_key": "1269148fc6007465a5b6b5eb441970e234759a9bc8f14a1f8b1f111e5ca5e5bc",
+   "measurements": [
+    "b75f6e56a86f413908335199014c353d8351d223b0acae723433333caaa34b4b8b14aa232372d1ac0544e157dd057bf7"
+   ]
+  },
+  {
+   "name": "custodian-2",
+   "label": "Amazon Ireland",
+   "cloud": "Amazon Web Services",
+   "place": "Ireland",
+   "machine": "m6a.large",
+   "chip": "AMD EPYC Milan",
+   "protection": "aws-sev-snp",
+   "public_key": "73a5584ee8121b2546e81417e536eea7b567c003353ef2643e9716a5eb8e89a0",
+   "measurements": [
+    "7a89cceaaba0bbdddc4f775acca3ef15d1f9bf8abccdc6115cfad7fb8eae113df3ee0bb50efa34db9c53ae065b1dc766"
+   ]
+  },
+  {
+   "name": "custodian-3",
+   "label": "Azure Netherlands",
+   "cloud": "Microsoft Azure",
+   "place": "Netherlands",
+   "machine": "Standard_DC2as_v5",
+   "chip": "AMD EPYC Genoa",
+   "protection": "azure-sev-snp",
+   "public_key": "d06384fdb575f41b4f267af4f8ada79ccb9ea0c2fee95dbc9783e812969bb4d1",
+   "measurements": [
+    "6587d41e46995d71808f7d92d859e0ed093bea3c55a342c866a20cd1a213ae4e20241bdbc44d5255222da65cce1c7f48"
+   ]
+  },
+  {
+   "name": "reserve-1",
+   "label": "Google Iowa",
+   "cloud": "Google Cloud",
+   "place": "Iowa, United States",
+   "machine": "n2d-standard-2",
+   "chip": "AMD EPYC Milan",
+   "protection": "gcp-sev-snp-vtpm",
+   "public_key": "8ae678d7c79e89733efbb73544053f4ebdce7ba4ae8b7c7c524735706e80218d",
+   "measurements": [
+    "b75f6e56a86f413908335199014c353d8351d223b0acae723433333caaa34b4b8b14aa232372d1ac0544e157dd057bf7"
+   ],
+   "reserve": true
+  }
+ ]
+}
