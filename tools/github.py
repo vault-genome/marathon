@@ -17,13 +17,14 @@ import urllib.request
 
 OURS = ("record/", "counter.json", "badge.json", "chips/")
 HELD = datetime.timedelta(minutes=20)       # a run that was to wait and is younger than this has not waited
+LISTED = 60                                 # for so many seconds a run that was asked for is looked for in GitHub's list
 
 
 class Repository:
     def __init__(self, root):
         self.root = pathlib.Path(root)
         self.repo, self.branch = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_REF_NAME"]
-        self.id, self._mine = int(os.environ["GITHUB_RUN_ID"]), None
+        self.id, self._mine, self._asked = int(os.environ["GITHUB_RUN_ID"]), None, False
 
     def _git(self, *a):
         return subprocess.run(["git", "-C", str(self.root), *a], check=True, capture_output=True, text=True).stdout
@@ -54,37 +55,60 @@ class Repository:
         self._mine = self._mine or self._api(f"/actions/runs/{self.id}")
         return self._mine, self._api(f"/actions/workflows/{self._mine['workflow_id']}/runs?status={status}&per_page=20")["workflow_runs"]
 
-    def next_run(self, tries=1):
+    def next_run(self, tries=1, patience=0):
         """Starts the run after this one, unless one waits already. It waits for
         half an hour by its environment's timer; where that is not kept, no run
         starts another, or they would follow each other without a pause. A try
-        that GitHub does not take is followed by another a minute later, and one
-        that it took without an answer is seen then as a run that waits."""
+        that GitHub does not take is followed by another a minute later.
+
+        GitHub lists a run only some seconds after it took the call for it. So a
+        run that was asked for is looked for before another is; and a run beside
+        others that began before it looks first for the one that they start
+        (patience, in seconds). Otherwise a half-hour that has once had two runs
+        is followed by none that has one."""
         for left in reversed(range(tries)):
             try:
                 now = datetime.datetime.now(datetime.timezone.utc)
-                for status in ("waiting", "pending", "queued", "requested"):
-                    mine, runs = self._runs(status)
-                    if any(r["id"] != self.id for r in runs):
-                        return
-                if os.environ.get("WAITED") == "true" and now - datetime.datetime.fromisoformat(mine["created_at"].replace("Z", "+00:00")) < HELD:
+                if self._one_waits(max(patience, LISTED if self._asked else 0)):
+                    return
+                if os.environ.get("WAITED") == "true" and now - datetime.datetime.fromisoformat(self._mine["created_at"].replace("Z", "+00:00")) < HELD:
                     print("the half-hour is not kept: the schedule starts the next run")
                     return
-                self._api(f"/actions/workflows/{mine['workflow_id']}/dispatches", {"ref": self.branch, "inputs": {"wait": "true"}})
+                self._asked = True
+                self._api(f"/actions/workflows/{self._mine['workflow_id']}/dispatches", {"ref": self.branch, "inputs": {"wait": "true"}})
                 return
             except (OSError, http.client.HTTPException, KeyError, ValueError) as e:
                 print("the next run could not be started:", type(e).__name__, getattr(e, "code", ""))
             if left:
                 time.sleep(60)
 
-    def another_run(self):
-        """True while a run that began before this one is at work."""
+    def _one_waits(self, patience):
+        """True once GitHub lists a run that is still to begin; False when it has
+        listed none for so many seconds."""
+        for left in range(patience, -1, -5):
+            for status in ("waiting", "pending", "queued", "requested"):
+                if any(r["id"] != self.id for r in self._runs(status)[1]):
+                    return True
+            if left:
+                time.sleep(5)
+        return False
+
+    def behind(self):
+        """How many runs that began before this one are at work. Where GitHub does
+        not say, this one takes it that one is."""
         def began(run):
             return next((j["started_at"] for j in self._api(f"/actions/runs/{run}/jobs")["jobs"] if j["name"] == "run" and j["status"] == "in_progress"), "")
 
-        others = [(began(r["id"]), r["id"]) for r in self._runs("in_progress")[1] if r["id"] != self.id]
-        mine = (began(self.id) or "9999", self.id) if others else None
-        return any(o[0] and o < mine for o in others)
+        try:
+            others = [(began(r["id"]), r["id"]) for r in self._runs("in_progress")[1] if r["id"] != self.id]
+            mine = (began(self.id) or "9999", self.id) if others else None
+            before = sum(bool(o[0]) and o < mine for o in others)
+            if before:
+                print("another run is still at work")
+            return before
+        except (OSError, http.client.HTTPException, KeyError, ValueError) as e:
+            print("whether another run is at work is not known:", type(e).__name__, getattr(e, "code", ""))
+            return 1
 
     def catch_up(self):
         """Stands on the branch as it is now: the run before this one may have

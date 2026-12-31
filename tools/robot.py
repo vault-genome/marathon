@@ -355,6 +355,10 @@ def main():
         (here / part).touch(0o600)
         (here / part).write_text(secret["asker"][part])
     repo = github.Repository(ROOT)
+    behind = repo.behind()
+    if behind:                                  # that one looks; this one sees to it that a run waits after it
+        repo.next_run(tries=12, patience=behind * github.LISTED)
+        return 0
     repo.next_run()
     try:
         return run(repo, secret, here)
@@ -363,9 +367,6 @@ def main():
 
 
 def run(repo, secret, here):
-    if repo.another_run():
-        print("another run is still at work")
-        return 0
     trouble, whole, began = dict.fromkeys(TROUBLES, ""), False, None
     try:
         repo.catch_up()

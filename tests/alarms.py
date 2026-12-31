@@ -106,27 +106,36 @@ def main():
     pauses.clear()
     gh = Paper(".")
     gh.next_run()
-    assert Paper.started == [{"ref": "main", "inputs": {"wait": "true"}}] and not gh.another_run()
+    assert Paper.started == [{"ref": "main", "inputs": {"wait": "true"}}] and not gh.behind()
     gh.next_run()
     assert len(Paper.started) == 1, "a second run waits beside the first"
-    for fails, tries, started, waited in ((["not taken"], 1, 0, 0), (["not taken", "not taken"], 12, 1, 2), (["no answer"], 12, 1, 1), (["not taken"] * 12, 12, 0, 11)):
+    looked = [5] * 12                           # for a run that was asked for, before another is
+    for fails, tries, started, waited in ((["not taken"], 1, 0, []), (["not taken", "not taken"], 12, 1, [60, *looked] * 2), (["no answer"], 12, 1, [60]),
+                                          (["not taken"] * 12, 12, 0, ([60, *looked] * 11))):
         Paper.runs, Paper.fails, Paper.started[:], pauses[:] = {100: Paper.runs[100]}, list(fails), [], []
         with contextlib.redirect_stdout(io.StringIO()) as said:
+            gh._asked = False
             gh.next_run(tries)
-        assert (len(Paper.started), pauses, Paper.fails) == (started, [60] * waited, []), (fails, Paper.started, pauses)
+        assert (len(Paper.started), pauses, Paper.fails) == (started, waited, []), (fails, Paper.started, pauses)
         assert "HTTPError 502" in said.getvalue() or fails == ["no answer"], said.getvalue()
     Paper.runs = {100: Paper.runs[100]}
     Paper.runs[101] = ("in_progress", None)
-    assert not gh.another_run(), "a run steps back before one whose half-hour has just ended"
+    assert not gh.behind(), "a run steps back before one whose half-hour has just ended"
     Paper.runs[101] = ("in_progress", "2027-01-04T10:00:01Z")
-    assert not gh.another_run(), "a run steps back before one that began after it"
+    assert not gh.behind(), "a run steps back before one that began after it"
     Paper.runs[101] = ("in_progress", "2027-01-04T09:59:59Z")
-    assert gh.another_run(), "two runs are at work"
+    assert gh.behind() == 1, "two runs are at work"
     Paper.runs[101] = ("in_progress", "2027-01-04T10:00:00Z")
-    assert not gh.another_run()
+    assert not gh.behind()
     Paper.runs[99] = ("in_progress", "2027-01-04T10:00:00Z")
-    assert gh.another_run(), "of two that began in one second the earlier one goes on"
-    del Paper.runs[99], Paper.runs[101]
+    assert gh.behind() == 1, "of two that began in one second the earlier one goes on"
+    Paper.runs[98] = ("in_progress", "2027-01-04T09:59:00Z")
+    assert gh.behind() == 2
+    del Paper.runs[98], Paper.runs[99], Paper.runs[101]
+    with contextlib.redirect_stdout(io.StringIO()) as said:
+        gone, Paper._api = Paper._api, lambda *a: (_ for _ in ()).throw(TimeoutError())
+        assert gh.behind() == 1 and "not known: TimeoutError" in said.getvalue()
+        Paper._api = gone
     os.environ["WAITED"], Paper.created = "true", datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     gh = Paper(".")
     with contextlib.redirect_stdout(io.StringIO()) as said:
@@ -171,7 +180,7 @@ def main():
         Paper.runs, Paper.started[:] = {100: Paper.runs[100], 99: ("in_progress", "2027-01-04T09:59:00Z")}, []
         with contextlib.redirect_stdout(io.StringIO()) as said:
             assert robot.main() == 0
-        assert "still at work" in said.getvalue() and len(Paper.issues) == 1 and len(Paper.started) == 1
+        assert "still at work" in said.getvalue() and len(Paper.issues) == 1 and len(Paper.started) == 1 and pauses[-12:] == looked
         for does, fails in ((lambda *a: 0, ["not taken", "not taken"]), (lambda *a: 1 / 0, ["not taken"])):
             whole, robot.run = robot.run, does
             Paper.runs, Paper.fails, Paper.started[:] = {100: Paper.runs[100]}, list(fails), []
