@@ -71,6 +71,12 @@ class Repository:
         mine = (began(self.id) or "9999", self.id) if others else None
         return any(o[0] and o < mine for o in others)
 
+    def catch_up(self):
+        """Stands on the branch as it is now: the run before this one may have
+        written since this one's checkout."""
+        self._git("fetch", "--quiet", "--depth=1", "origin", self.branch)
+        self._git("reset", "--quiet", "--hard", "FETCH_HEAD")
+
     def publish(self, message, tries=4):
         """Commits what the robot wrote, and stands on that commit afterwards."""
         for left in reversed(range(tries)):

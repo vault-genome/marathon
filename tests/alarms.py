@@ -54,6 +54,9 @@ class Paper(github.Repository):
             return {"workflow_id": 7, "created_at": self.created}
         raise AssertionError(f"the robot asked for {path}")
 
+    def catch_up(self):
+        """What a run finds on the branch is tests/commits.py's to try."""
+
     def publish(self, message, tries=4):
         self.commits.append(message)
 

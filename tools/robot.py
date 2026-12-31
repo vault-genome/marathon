@@ -346,7 +346,7 @@ class Found:
 
 
 def main():
-    secret, passports = json.loads(os.environ["MARATHON"]), json.loads((ROOT / "fleet.json").read_text())
+    secret = json.loads(os.environ["MARATHON"])
     for hidden in [a.rsplit(":", 1)[0] for a in secret["consoles"].values()] + [m["id"] for m in secret["machines"].values()] + \
             [v for c in ("gcp", "azure", "aws") for v in secret[c].values() if v]:
         print(f"::add-mask::{hidden}")
@@ -361,6 +361,8 @@ def main():
         return 0
     trouble, whole, began = dict.fromkeys(TROUBLES, ""), False, None
     try:
+        repo.catch_up()
+        passports = json.loads((ROOT / "fleet.json").read_text())
         robot = Robot(ROOT, passports, secret, fleet.Asker(str(here / "crt"), str(here / "key")), clouds.of(secret), repo.publish, repo.run_url())
         trouble, began = robot.trouble, robot.taken.at
         robot.once()

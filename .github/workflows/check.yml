@@ -42,3 +42,5 @@ jobs:
         run: python3 tests/days.py
       - name: The robot's alarms
         run: python3 tests/alarms.py
+      - name: The robot's commits
+        run: python3 tests/commits.py
