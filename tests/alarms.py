@@ -32,8 +32,8 @@ ROBOT = "github-actions[bot]"
 class Paper(github.Repository):
     """GitHub's interface to issues and runs, as far as the robot uses it."""
     issues, commits, started = [], [], []
-    runs = {100: ("in_progress", "2027-01-04T10:00:00Z")}       # each run's state, and when its job began
-    created = "2027-01-04T09:30:00Z"
+    now = datetime.datetime(2027, 1, 4, 10, 0, 10, tzinfo=datetime.timezone.utc)
+    runs = {100: ("in_progress", "09:30:00", "robot, in half an hour")}     # each run's state, when it was asked for, and its title
     fails = []                                                  # what becomes of the next calls for a run: not taken, or taken without an answer
 
     def _api(self, path, body=None, method=None):
@@ -50,18 +50,23 @@ class Paper(github.Repository):
             if fails == "not taken":
                 raise urllib.error.HTTPError(path, 502, "Bad Gateway", {}, None)
             self.started.append(body)
-            self.runs[200 + len(self.started)] = ("waiting", None)
+            self.runs[200 + len(self.started)] = ("waiting", "10:00:12", "robot, in half an hour")
             if fails:
                 raise TimeoutError
             return None
-        if path.startswith("/actions/workflows/7/runs?status="):
-            return {"workflow_runs": [{"id": n} for n, (state, _) in self.runs.items() if f"status={state}&" in path]}
-        if path.startswith("/actions/runs/") and path.endswith("/jobs"):
-            state, began = self.runs[int(path.split("/")[3])]
-            return {"jobs": [{"name": "wait", "status": "completed", "started_at": "2027-01-04T09:00:00Z"}, *([{"name": "run", "status": state, "started_at": began}] if began else [])]}
+        if path == "/actions/workflows/7/runs?per_page=30":
+            return {"workflow_runs": [self.told(n) for n in reversed(self.runs)]}
         if path == "/actions/runs/100":
-            return {"workflow_id": 7, "created_at": self.created}
+            return self.told(100)
         raise AssertionError(f"the robot asked for {path}")
+
+    def told(self, n):
+        state, asked, title = self.runs[n]
+        return {"id": n, "workflow_id": 7, "status": state, "created_at": f"2027-01-04T{asked}Z", "display_title": title,
+                "event": "schedule" if title == "robot" else "workflow_dispatch"}
+
+    def _now(self):
+        return self.now
 
     def catch_up(self):
         """What a run finds on the branch is tests/commits.py's to try."""
@@ -109,40 +114,49 @@ def main():
     assert Paper.started == [{"ref": "main", "inputs": {"wait": "true"}}] and not gh.behind()
     gh.next_run()
     assert len(Paper.started) == 1, "a second run waits beside the first"
-    looked = [5] * 12                           # for a run that was asked for, before another is
+    looked, mine = [5] * 24, Paper.runs[100]    # for a run that was asked for, before another is
     for fails, tries, started, waited in ((["not taken"], 1, 0, []), (["not taken", "not taken"], 12, 1, [60, *looked] * 2), (["no answer"], 12, 1, [60]),
                                           (["not taken"] * 12, 12, 0, ([60, *looked] * 11))):
-        Paper.runs, Paper.fails, Paper.started[:], pauses[:] = {100: Paper.runs[100]}, list(fails), [], []
+        Paper.runs, Paper.fails, Paper.started[:], pauses[:] = {100: mine}, list(fails), [], []
         with contextlib.redirect_stdout(io.StringIO()) as said:
             gh._asked = False
             gh.next_run(tries)
         assert (len(Paper.started), pauses, Paper.fails) == (started, waited, []), (fails, Paper.started, pauses)
         assert "HTTPError 502" in said.getvalue() or fails == ["no answer"], said.getvalue()
-    Paper.runs = {100: Paper.runs[100]}
-    Paper.runs[101] = ("in_progress", None)
-    assert not gh.behind(), "a run steps back before one whose half-hour has just ended"
-    Paper.runs[101] = ("in_progress", "2027-01-04T10:00:01Z")
-    assert not gh.behind(), "a run steps back before one that began after it"
-    Paper.runs[101] = ("in_progress", "2027-01-04T09:59:59Z")
-    assert gh.behind() == 1, "two runs are at work"
-    Paper.runs[101] = ("in_progress", "2027-01-04T10:00:00Z")
-    assert not gh.behind()
-    Paper.runs[99] = ("in_progress", "2027-01-04T10:00:00Z")
-    assert gh.behind() == 1, "of two that began in one second the earlier one goes on"
-    Paper.runs[98] = ("in_progress", "2027-01-04T09:59:00Z")
-    assert gh.behind() == 2
-    del Paper.runs[98], Paper.runs[99], Paper.runs[101]
+    half, now, by_schedule = "robot, in half an hour", github.NOW, "robot"
+    for what, other, behind, calls in (
+            ("the run before it is over", ("completed", "09:00:00", half), False, 1),
+            ("one that was called a second before it begins just now", ("waiting", "09:29:59", half), True, 1),
+            ("of two that were called in one second the later number gives way", ("in_progress", "09:30:00", half), False, 0),
+            ("one that was called a second after it", ("in_progress", "09:30:01", half), False, 0),
+            ("one that was called after it and is over already", ("completed", "09:30:01", half), False, 1),
+            ("one that was called long before it and got no machine", ("queued", "09:20:00", half), False, 1),
+            ("one that is at work since the half-hour before", ("in_progress", "09:00:00", half), True, 1),
+            ("one that did not wait, and is known by now", ("in_progress", "09:58:30", now), True, 1),
+            ("one that did not wait, and is not known to all yet", ("in_progress", "09:59:30", now), False, 0),
+            ("one of the schedule, not known to all yet", ("in_progress", "09:59:30", by_schedule), False, 0)):
+        Paper.runs, Paper.started[:] = {100: mine, 101: other}, []
+        gh = Paper(".")
+        with contextlib.redirect_stdout(io.StringIO()):
+            assert gh.behind() == behind, what
+            gh.next_run()
+        assert len(Paper.started) == calls, what
+    Paper.runs, Paper.now = {100: mine, 101: ("in_progress", "09:30:05", half)}, Paper.now + datetime.timedelta(minutes=5)
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert Paper(".").behind(), "one that gets its machine late looks beside the one that took its place"
+    Paper.runs, Paper.now = {100: mine}, Paper.now - datetime.timedelta(minutes=5)
+    gh = Paper(".")
     with contextlib.redirect_stdout(io.StringIO()) as said:
         gone, Paper._api = Paper._api, lambda *a: (_ for _ in ()).throw(TimeoutError())
-        assert gh.behind() == 1 and "not known: TimeoutError" in said.getvalue()
+        assert gh.behind() and "not known: TimeoutError" in said.getvalue()
         Paper._api = gone
-    os.environ["WAITED"], Paper.created = "true", datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    os.environ["WAITED"], Paper.runs = "true", {100: ("in_progress", "10:00:00", half)}
     gh = Paper(".")
     with contextlib.redirect_stdout(io.StringIO()) as said:
         gh.next_run()
     assert not Paper.started and "not kept" in said.getvalue(), "runs follow each other without a pause"
-    os.environ["WAITED"], Paper.created = "false", "2027-01-04T09:30:00Z"
-    print("each run starts the next one, one at a time and also where GitHub does not take the first call, and steps back beside one that began before it")
+    os.environ["WAITED"], Paper.runs = "false", {100: mine}
+    print("each run starts the next one, one at a time and also where GitHub does not take the first call; of several the oldest looks and the youngest starts the next")
 
     Paper.issues.append({"number": 1, "state": "open", "title": "A machine needs its owner", "body": "a stranger's", "user": {"login": "a-stranger"}})
     gh.alarm("A machine needs its owner", "")
@@ -177,10 +191,10 @@ def main():
             assert robot.main() == 0
         assert open_ones() == ["The check refuses the record"] and not Paper.commits and "REFUSED" in said.getvalue(), said.getvalue()
         assert before == {p.name: p.read_bytes() for p in (root / "record").iterdir()}
-        Paper.runs, Paper.started[:] = {100: Paper.runs[100], 99: ("in_progress", "2027-01-04T09:59:00Z")}, []
+        Paper.runs, Paper.started[:] = {100: mine, 99: ("in_progress", "09:20:00", half)}, []
         with contextlib.redirect_stdout(io.StringIO()) as said:
             assert robot.main() == 0
-        assert "still at work" in said.getvalue() and len(Paper.issues) == 1 and len(Paper.started) == 1 and pauses[-12:] == looked
+        assert "another run is at work" in said.getvalue() and len(Paper.issues) == 1 and len(Paper.started) == 1 and pauses[-24:] == looked
         for does, fails in ((lambda *a: 0, ["not taken", "not taken"]), (lambda *a: 1 / 0, ["not taken"])):
             whole, robot.run = robot.run, does
             Paper.runs, Paper.fails, Paper.started[:] = {100: Paper.runs[100]}, list(fails), []

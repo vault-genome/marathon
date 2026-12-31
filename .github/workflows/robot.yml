@@ -1,8 +1,10 @@
 # The marathon's robot, every half-hour (RULES.md). A run first starts the next
 # one, which waits its half-hour without a runner; GitHub's schedule, late as it
 # comes, starts the chain anew where it broke. A run waits for the minute drawn
-# for the day's cut when it is near; one that finds another at work ends at once.
+# for the day's cut when it is near. Where several are there at once, the oldest
+# looks at the fleet and the youngest starts the next one.
 name: robot
+run-name: ${{ inputs.wait && 'robot, in half an hour' || 'robot, now' }}   # by it one run knows when another begins
 
 on:
   schedule:

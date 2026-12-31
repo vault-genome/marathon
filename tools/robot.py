@@ -355,9 +355,8 @@ def main():
         (here / part).touch(0o600)
         (here / part).write_text(secret["asker"][part])
     repo = github.Repository(ROOT)
-    behind = repo.behind()
-    if behind:                                  # that one looks; this one sees to it that a run waits after it
-        repo.next_run(tries=12, patience=behind * github.LISTED)
+    if repo.behind():                           # that one looks; this one sees to it that a run waits after it
+        repo.next_run(tries=12)
         return 0
     repo.next_run()
     try:
