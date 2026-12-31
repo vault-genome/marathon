@@ -7,6 +7,7 @@ written over what stands there already.
 """
 import base64
 import datetime
+import http.client
 import json
 import os
 import pathlib
@@ -28,11 +29,19 @@ class Repository:
         return subprocess.run(["git", "-C", str(self.root), *a], check=True, capture_output=True, text=True).stdout
 
     def _ask(self, url, body=None, method=None):
+        """GitHub's answer. A question that changes nothing there is asked three
+        times before it counts as unanswered."""
         req = urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(), method=method,
                                      headers={"Authorization": "Bearer " + os.environ["GITHUB_TOKEN"], "Accept": "application/vnd.github+json",
                                               "Content-Type": "application/json", "User-Agent": "vault-genome-marathon"})
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return json.loads(r.read() or b"null")
+        for left in reversed(range(3 if body is None else 1)):
+            try:
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    return json.loads(r.read() or b"null")
+            except (OSError, http.client.HTTPException):
+                if not left:
+                    raise
+            time.sleep(5)
 
     def _api(self, path, body=None, method=None):
         return self._ask(f"{os.environ['GITHUB_API_URL']}/repos/{self.repo}{path}", body, method)
@@ -45,22 +54,28 @@ class Repository:
         self._mine = self._mine or self._api(f"/actions/runs/{self.id}")
         return self._mine, self._api(f"/actions/workflows/{self._mine['workflow_id']}/runs?status={status}&per_page=20")["workflow_runs"]
 
-    def next_run(self):
+    def next_run(self, tries=1):
         """Starts the run after this one, unless one waits already. It waits for
         half an hour by its environment's timer; where that is not kept, no run
-        starts another, or they would follow each other without a pause."""
-        try:
-            now = datetime.datetime.now(datetime.timezone.utc)
-            for status in ("waiting", "pending", "queued", "requested"):
-                mine, runs = self._runs(status)
-                if any(r["id"] != self.id for r in runs):
+        starts another, or they would follow each other without a pause. A try
+        that GitHub does not take is followed by another a minute later, and one
+        that it took without an answer is seen then as a run that waits."""
+        for left in reversed(range(tries)):
+            try:
+                now = datetime.datetime.now(datetime.timezone.utc)
+                for status in ("waiting", "pending", "queued", "requested"):
+                    mine, runs = self._runs(status)
+                    if any(r["id"] != self.id for r in runs):
+                        return
+                if os.environ.get("WAITED") == "true" and now - datetime.datetime.fromisoformat(mine["created_at"].replace("Z", "+00:00")) < HELD:
+                    print("the half-hour is not kept: the schedule starts the next run")
                     return
-            if os.environ.get("WAITED") == "true" and now - datetime.datetime.fromisoformat(mine["created_at"].replace("Z", "+00:00")) < HELD:
-                print("the half-hour is not kept: the schedule starts the next run")
+                self._api(f"/actions/workflows/{mine['workflow_id']}/dispatches", {"ref": self.branch, "inputs": {"wait": "true"}})
                 return
-            self._api(f"/actions/workflows/{mine['workflow_id']}/dispatches", {"ref": self.branch, "inputs": {"wait": "true"}})
-        except (OSError, KeyError, ValueError) as e:
-            print(f"the next run could not be started: {type(e).__name__}")
+            except (OSError, http.client.HTTPException, KeyError, ValueError) as e:
+                print("the next run could not be started:", type(e).__name__, getattr(e, "code", ""))
+            if left:
+                time.sleep(60)
 
     def another_run(self):
         """True while a run that began before this one is at work."""

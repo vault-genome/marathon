@@ -356,6 +356,13 @@ def main():
         (here / part).write_text(secret["asker"][part])
     repo = github.Repository(ROOT)
     repo.next_run()
+    try:
+        return run(repo, secret, here)
+    finally:
+        repo.next_run(tries=12)                 # one waits when this one ends, also where GitHub did not take the first call
+
+
+def run(repo, secret, here):
     if repo.another_run():
         print("another run is still at work")
         return 0
