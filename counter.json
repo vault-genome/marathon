@@ -1,10 +1,10 @@
 {
  "schema": "vault-genome/marathon/counter/v1",
- "at": "2027-01-01T10:50:21Z",
+ "at": "2027-01-01T11:20:38Z",
  "start": "2027-01-01T00:00:00Z",
  "since": "2027-01-01T00:00:00Z",
  "days": 0,
- "states": 43,
+ "states": 45,
  "moves": 1,
  "longest_standstill_seconds": 58.7,
  "restarted_in_place": 0,
@@ -16,9 +16,9 @@
   "cloud": "Amazon Web Services",
   "place": "Ireland",
   "at_work": true,
-  "seen_at": "2027-01-01T10:50:23Z",
-  "generation": 165,
-  "newest_state": "2027-01-01T10:41:59.916116674Z",
+  "seen_at": "2027-01-01T11:20:40Z",
+  "generation": 167,
+  "newest_state": "2027-01-01T11:11:56.906391609Z",
   "turn": 14,
   "policy": 1,
   "ready": [
@@ -172,10 +172,10 @@
  "ended": [],
  "rules_changed": [],
  "record": {
-  "lines": 93,
-  "sha256": "04da9889d5f8ac98b8803d4aafdba4487c2c0ed5754bed59d8416e96a575b004",
-  "looks": 73,
-  "answers": 292,
+  "lines": 94,
+  "sha256": "80706f5e693e3e7d3c76a2fd49c770138ee053c05ea95fca489c226dbe9482c7",
+  "looks": 74,
+  "answers": 296,
   "states_made_again": 0
  }
 }
