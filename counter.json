@@ -1,10 +1,10 @@
 {
  "schema": "vault-genome/marathon/counter/v1",
- "at": "2027-01-02T19:10:04Z",
+ "at": "2027-01-02T19:40:16Z",
  "start": "2027-01-01T00:00:00Z",
  "since": "2027-01-01T00:00:00Z",
  "days": 1,
- "states": 174,
+ "states": 176,
  "moves": 2,
  "longest_standstill_seconds": 58.7,
  "restarted_in_place": 0,
@@ -16,12 +16,13 @@
   "cloud": "Google Cloud",
   "place": "Iowa, United States",
   "at_work": true,
-  "seen_at": "2027-01-02T19:10:02Z",
-  "generation": 296,
-  "newest_state": "2027-01-02T19:08:27.10329615Z",
+  "seen_at": "2027-01-02T19:40:18Z",
+  "generation": 298,
+  "newest_state": "2027-01-02T19:38:18.102655128Z",
   "turn": 15,
   "policy": 1,
   "ready": [
+   2,
    5
   ],
   "custodians": [
@@ -176,10 +177,10 @@
  "ended": [],
  "rules_changed": [],
  "record": {
-  "lines": 170,
-  "sha256": "4750336f0193b660b887139f895672a81b1a62a21b4fd8a0982436367e8cdd43",
-  "looks": 143,
-  "answers": 572,
+  "lines": 171,
+  "sha256": "3dbed78f3dff0ba5ec836c581487934f8a8155e3de89cac55c91eef2babbf995",
+  "looks": 144,
+  "answers": 576,
   "states_made_again": 0
  }
 }
